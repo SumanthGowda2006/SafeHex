@@ -16,6 +16,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<boolean>;
   loginEmployee: (email: string, password: string) => Promise<boolean>;
+  signup: (email: string, password: string, name: string, department?: string) => Promise<boolean>;
+  signupEmployee: (email: string, password: string, name: string, department?: string) => Promise<boolean>;
   logout: () => void;
   createRoom: (companyName: string) => Promise<string>;
   joinRoom: (roomId: string) => Promise<boolean>;
@@ -33,6 +35,26 @@ const rooms: { [key: string]: { companyName: string; adminId: string; members: s
   }
 };
 
+// Mock user storage for signup
+const users: { [key: string]: { id: string; email: string; password: string; name: string; role: 'admin' | 'employee'; department?: string } } = {
+  'admin@safehex.com': {
+    id: '1',
+    email: 'admin@safehex.com',
+    password: 'admin123',
+    name: 'Security Manager',
+    role: 'admin',
+    department: 'IT Security'
+  },
+  'employee@company.com': {
+    id: '2',
+    email: 'employee@company.com',
+    password: 'emp123',
+    name: 'John Doe',
+    role: 'employee',
+    department: 'IT Department'
+  }
+};
+
 // Mock devices storage
 const devices: { [key: string]: { name: string; user: string; roomId: string } } = {
   'DEV-123456-ABCD': {
@@ -47,12 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string): Promise<boolean> => {
     // Mock authentication - in real app, this would call your API
-    if (email === 'admin@safehex.com' && password === 'admin123') {
+    const userData = users[email];
+    if (userData && userData.password === password && userData.role === 'admin') {
       setUser({
-        id: '1',
-        email: 'admin@safehex.com',
-        role: 'admin',
-        name: 'Security Manager',
+        id: userData.id,
+        email: userData.email,
+        role: userData.role,
+        name: userData.name,
+        department: userData.department,
         roomId: 'demo-room-123',
         companyName: 'Demo Company'
       });
@@ -64,18 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginEmployee = async (email: string, password: string): Promise<boolean> => {
     try {
       // Validate employee credentials
-      if (email === 'employee@company.com' && password === 'emp123') {
+      const userData = users[email];
+      if (userData && userData.password === password && userData.role === 'employee') {
         // Set employee user with default values
         const defaultDeviceId = 'DEV-123456-ABCD';
         const defaultRoomId = 'demo-room-123';
         const device = devices[defaultDeviceId];
         
         setUser({
-          id: '2',
-          email: 'employee@company.com',
+          id: userData.id,
+          email: userData.email,
           role: 'employee',
-          name: device?.user || 'John Doe',
-          department: 'IT Department',
+          name: userData.name,
+          department: userData.department || 'IT Department',
           deviceId: defaultDeviceId,
           roomId: defaultRoomId,
           companyName: rooms[defaultRoomId]?.companyName || 'Demo Company'
@@ -86,6 +111,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       console.error('Employee login error:', error);
+      return false;
+    }
+  };
+
+  const signup = async (email: string, password: string, name: string, department?: string): Promise<boolean> => {
+    try {
+      // Check if user already exists
+      if (users[email]) {
+        return false;
+      }
+
+      // Create new admin user
+      const newUserId = `admin-${Date.now()}`;
+      users[email] = {
+        id: newUserId,
+        email,
+        password,
+        name,
+        role: 'admin',
+        department
+      };
+
+      // Set user state
+      setUser({
+        id: newUserId,
+        email,
+        role: 'admin',
+        name,
+        department
+      });
+
+      return true;
+    } catch (error) {
+      console.error('Admin signup error:', error);
+      return false;
+    }
+  };
+
+  const signupEmployee = async (email: string, password: string, name: string, department?: string): Promise<boolean> => {
+    try {
+      // Check if user already exists
+      if (users[email]) {
+        return false;
+      }
+
+      // Create new employee user
+      const newUserId = `emp-${Date.now()}`;
+      const newDeviceId = `DEV-${Date.now().toString().slice(-6)}-${Math.random().toString(36).substr(2, 4).toUpperCase()}`;
+      
+      users[email] = {
+        id: newUserId,
+        email,
+        password,
+        name,
+        role: 'employee',
+        department
+      };
+
+      // Add device for the new employee
+      devices[newDeviceId] = {
+        name: `DEVICE-${name.replace(/\s+/g, '').toUpperCase()}`,
+        user: name,
+        roomId: 'demo-room-123' // Default room for demo
+      };
+
+      return true;
+    } catch (error) {
+      console.error('Employee signup error:', error);
       return false;
     }
   };
@@ -128,6 +221,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!user,
       login,
       loginEmployee,
+      signup,
+      signupEmployee,
       logout,
       createRoom,
       joinRoom,

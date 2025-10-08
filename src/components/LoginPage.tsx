@@ -10,9 +10,13 @@ interface LoginPageProps {
 function LoginPage({ userType: initialUserType }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [name, setName] = useState('');
+  const [department, setDepartment] = useState('');
   const [userType, setUserType] = useState<'admin' | 'employee'>(initialUserType || 'admin');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isSignup, setIsSignup] = useState(false);
   const [employeeRoomId, setEmployeeRoomId] = useState('');
   const [employeeDeviceId, setEmployeeDeviceId] = useState('');
   const [showRoomModal, setShowRoomModal] = useState(false);
@@ -20,34 +24,88 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
   const [companyName, setCompanyName] = useState('');
   const [roomId, setRoomId] = useState('');
   
-  const { login, loginEmployee, createRoom, joinRoom } = useAuth();
+  const { login, loginEmployee, signup, signupEmployee, createRoom, joinRoom } = useAuth();
   const navigate = useNavigate();
+
+  const resetForm = () => {
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setName('');
+    setDepartment('');
+    setError('');
+  };
+
+  const toggleMode = () => {
+    setIsSignup(!isSignup);
+    resetForm();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
+    // Validation for signup
+    if (isSignup) {
+      if (!name.trim()) {
+        setError('Please enter your full name');
+        setLoading(false);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match');
+        setLoading(false);
+        return;
+      }
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters long');
+        setLoading(false);
+        return;
+      }
+    }
+
     try {
       let success = false;
       
       if (userType === 'employee') {
-        success = await loginEmployee(email, password);
-        if (success) {
-          navigate('/dashboard');
+        if (isSignup) {
+          success = await signupEmployee(email, password, name, department);
+          if (success) {
+            alert('Account created successfully! Please log in.');
+            setIsSignup(false);
+            resetForm();
+          } else {
+            setError('Signup failed. Email might already exist.');
+          }
         } else {
-          setError('Invalid credentials. Please try again.');
+          success = await loginEmployee(email, password);
+          if (success) {
+            navigate('/dashboard');
+          } else {
+            setError('Invalid credentials. Please try again.');
+          }
         }
       } else {
-        success = await login(email, password);
-        if (success) {
-          setShowRoomModal(true);
+        if (isSignup) {
+          success = await signup(email, password, name, department);
+          if (success) {
+            alert('Admin account created successfully! Please set up your company room.');
+            setShowRoomModal(true);
+          } else {
+            setError('Signup failed. Email might already exist.');
+          }
         } else {
-          setError('Invalid credentials. Please try again.');
+          success = await login(email, password);
+          if (success) {
+            setShowRoomModal(true);
+          } else {
+            setError('Invalid credentials. Please try again.');
+          }
         }
       }
     } catch (err) {
-      setError('Login failed. Please try again.');
+      setError(isSignup ? 'Signup failed. Please try again.' : 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -100,10 +158,10 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
               <Shield className="h-12 w-12 text-blue-600" />
             </div>
             <h2 className="mt-6 text-3xl font-bold text-gray-900">
-              Sign in to SafeHex
+              {isSignup ? 'Create SafeHex Account' : 'Sign in to SafeHex'}
             </h2>
             <p className="mt-2 text-sm text-gray-600">
-              Access your security monitoring dashboard
+              {isSignup ? 'Join the SafeHex security platform' : 'Access your security monitoring dashboard'}
             </p>
           </div>
 
@@ -144,6 +202,26 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
                 </div>
               )}
 
+              {isSignup && (
+                <div>
+                  <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input
+                      id="name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Enter your full name"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
                   Email Address
@@ -180,6 +258,44 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
                 </div>
               </div>
 
+              {isSignup && (
+                <div>
+                  <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input
+                      id="confirmPassword"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Confirm your password"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {isSignup && (
+                <div>
+                  <label htmlFor="department" className="block text-sm font-medium text-gray-700 mb-2">
+                    Department {userType === 'employee' ? '(Optional)' : ''}
+                  </label>
+                  <div className="relative">
+                    <Building className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input
+                      id="department"
+                      type="text"
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder={userType === 'admin' ? 'IT Security' : 'Your department (optional)'}
+                    />
+                  </div>
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -191,14 +307,29 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
                 ) : (
                   <>
                     <User className="h-5 w-5" />
-                    <span>Sign In</span>
+                    <span>{isSignup ? 'Create Account' : 'Sign In'}</span>
                   </>
                 )}
               </button>
             </form>
 
+            {/* Toggle between Login and Signup */}
+            <div className="mt-6 text-center">
+              <p className="text-sm text-gray-600">
+                {isSignup ? 'Already have an account?' : 'New to SafeHex?'}
+              </p>
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="mt-2 text-blue-600 hover:text-blue-700 font-medium text-sm"
+              >
+                {isSignup ? 'Sign in to existing account' : 'Create a new account'}
+              </button>
+            </div>
+
             {/* Demo Credentials */}
-            <div className="mt-6 pt-6 border-t border-gray-200">
+            {!isSignup && (
+              <div className="mt-6 pt-6 border-t border-gray-200">
               <p className="text-sm text-gray-600 mb-3">Demo Credentials:</p>
               <div className="space-y-2">
                 <button
@@ -217,6 +348,7 @@ function LoginPage({ userType: initialUserType }: LoginPageProps) {
                 </button>
               </div>
             </div>
+            )}
           </div>
 
           <div className="text-center">
